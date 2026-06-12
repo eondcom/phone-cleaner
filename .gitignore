@@ -1,0 +1,8 @@
+# 폰에서 백업한 개인 데이터 — 절대 커밋 금지
+backups/
+
+# Play 스토어 아이콘/메타 캐시
+icon-cache/
+
+__pycache__/
+*.pyc

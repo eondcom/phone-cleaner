@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>폰 정리 도구</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14161a; --panel:#1e2128; --line:#2e333d; --txt:#e6e8ec;
+          --dim:#9aa3b2; --accent:#4f9cf9; --danger:#e5534b; --ok:#57ab5a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font:14px/1.5 'Pretendard','Noto Sans KR',system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px;
+           background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  #devbox { font-size:13px; color:var(--dim); }
+  #devbox b { color:var(--txt); }
+  nav { display:flex; gap:4px; padding:8px 20px 0; background:var(--panel);
+        border-bottom:1px solid var(--line); }
+  nav button { background:none; border:none; color:var(--dim); padding:8px 14px;
+               cursor:pointer; font-size:14px; border-bottom:2px solid transparent; }
+  nav button.active { color:var(--txt); border-color:var(--accent); }
+  main { padding:20px; max-width:1100px; margin:0 auto; }
+  section { display:none; } section.active { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px;
+          padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; }
+  tr:hover td { background:#23262e; }
+  .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  button.act { background:var(--accent); border:none; color:#fff; border-radius:6px;
+               padding:7px 14px; cursor:pointer; font-size:13px; margin:2px; }
+  button.act.danger { background:var(--danger); }
+  button.act.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
+  button.act:disabled { opacity:.4; cursor:default; }
+  .crumb a { color:var(--accent); text-decoration:none; cursor:pointer; }
+  .dirlink { color:var(--accent); cursor:pointer; }
+  .dim { color:var(--dim); }
+  .bar { height:8px; background:#2a2e37; border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  pre.log { background:#0e1013; border:1px solid var(--line); border-radius:6px;
+            padding:10px; max-height:300px; overflow:auto; font-size:12px;
+            white-space:pre-wrap; }
+  label.chk { display:block; margin:4px 0; cursor:pointer; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px; }
+  .badge { font-size:11px; border:1px solid var(--line); border-radius:10px;
+           padding:1px 8px; color:var(--dim); }
+  .warn { color:#d9a440; font-size:13px; }
+  .appcell { display:flex; gap:10px; align-items:center; }
+  .appicon, .appletter { width:32px; height:32px; border-radius:8px; flex:none; }
+  .appletter { display:flex; align-items:center; justify-content:center;
+               background:#2a2e37; color:var(--dim); font-weight:600; }
+  .appicon-wrap { flex:none; }
+  .appdesc { font-size:11px; max-width:480px; overflow:hidden;
+             text-overflow:ellipsis; white-space:nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📱 폰 정리 도구</h1>
+  <div id="devbox">기기 확인 중…</div>
+  <button class="act ghost" onclick="loadDevice()" style="margin-left:auto">새로고침</button>
+</header>
+<nav>
+  <button data-tab="dash" class="active">대시보드</button>
+  <button data-tab="files">파일 탐색</button>
+  <button data-tab="media">사진/동영상 백업</button>
+  <button data-tab="apps">앱 정리</button>
+  <button data-tab="full">전체 백업</button>
+</nav>
+<main>
+
+<section id="tab-dash" class="active">
+  <div class="card">
+    <h3 style="margin-top:0">저장공간</h3>
+    <pre class="log" id="dash-df">-</pre>
+  </div>
+  <div class="card">
+    <div class="toolbar">
+      <h3 style="margin:0">폴더별 용량 분석</h3>
+      <input id="du-path" value="/sdcard" style="background:#0e1013;border:1px solid var(--line);
+        color:var(--txt);border-radius:6px;padding:6px 10px;width:240px">
+      <button class="act" onclick="loadStorage()">분석</button>
+      <span class="dim" id="du-status"></span>
+    </div>
+    <table id="du-table"><tbody></tbody></table>
+  </div>
+</section>
+
+<section id="tab-files">
+  <div class="card">
+    <div class="toolbar">
+      <span class="crumb" id="crumb"></span>
+      <span style="flex:1"></span>
+      <button class="act ghost" onclick="pullSelected()">선택 항목 PC로 복사</button>
+      <button class="act danger" onclick="deleteSelected()">선택 항목 삭제</button>
+    </div>
+    <table>
+      <thead><tr><th width="30"><input type="checkbox" id="sel-all"
+        onchange="toggleAll(this)"></th><th>이름</th><th class="num">크기</th>
+        <th class="num">수정일</th></tr></thead>
+      <tbody id="file-rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="tab-media">
+  <div class="card">
+    <h3 style="margin-top:0">사진/동영상 폴더를 PC로 백업</h3>
+    <p class="dim">선택한 폴더를 통째로 <code>backups/&lt;기기&gt;/media-날짜/</code>에 복사합니다.</p>
+    <div id="media-dirs"></div>
+    <label class="chk"><input type="checkbox" id="opt-organize" checked>
+      백업 후 사진·영상을 촬영일 기준 <b>YYYY-MM</b> 폴더로 정리</label>
+    <label class="chk"><input type="checkbox" id="opt-delete">
+      <span class="warn">백업 성공한 폴더를 폰에서 삭제 (용량 확보)</span></label>
+    <button class="act" onclick="startMediaBackup()">백업 시작</button>
+  </div>
+  <div class="card"><h3 style="margin-top:0">진행 상황</h3>
+    <pre class="log" id="media-log">-</pre></div>
+</section>
+
+<section id="tab-apps">
+  <div class="card">
+    <div class="toolbar">
+      <button class="act ghost" onclick="loadApps('user')">사용자 앱</button>
+      <button class="act ghost" onclick="loadApps('system')">시스템 앱 (주의)</button>
+      <span class="dim" id="apps-status"></span>
+      <span style="flex:1"></span>
+      <button class="act danger" onclick="uninstallSelected()">선택 앱 삭제</button>
+    </div>
+    <table>
+      <thead><tr><th width="30"><input type="checkbox" id="app-sel-all"
+        onchange="toggleAllApps(this)"></th><th>앱</th><th class="num">앱 크기</th>
+        <th class="num">데이터</th><th class="num">캐시</th></tr></thead>
+      <tbody id="app-rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="tab-full">
+  <div class="card">
+    <h3 style="margin-top:0">초기화 전 전체 백업</h3>
+    <ol class="dim">
+      <li><b>/sdcard 전체</b>를 PC로 복사합니다 (사진·문서·다운로드 등 내부 저장소 전부).</li>
+      <li>선택 시 <b>adb backup</b>으로 앱 데이터(.ab 파일)도 백업합니다 —
+          시작되면 <b>폰 화면에서 승인</b>이 필요합니다.</li>
+      <li>완료 후 공장초기화는 폰에서 직접: 설정 → 백업 및 재설정 → 공장 초기화.</li>
+    </ol>
+    <label class="chk"><input type="checkbox" id="opt-ab" checked>
+      adb backup(.ab)으로 앱 데이터까지 백업 (구형 안드로이드에서 잘 동작)</label>
+    <button class="act" onclick="startFullBackup()">전체 백업 시작</button>
+  </div>
+  <div class="card"><h3 style="margin-top:0">진행 상황</h3>
+    <pre class="log" id="full-log">-</pre></div>
+</section>
+
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  return r.json();
+};
+const post = (path, body) => api(path, {method:'POST',
+  headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+const fmtSize = b => b == null ? '' : b < 1024 ? b+' B'
+  : b < 1048576 ? (b/1024).toFixed(1)+' KB'
+  : b < 1073741824 ? (b/1048576).toFixed(1)+' MB' : (b/1073741824).toFixed(2)+' GB';
+
+// ---- 탭
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('main section').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  $('#tab-'+b.dataset.tab).classList.add('active');
+  // 앱 탭은 처음 열 때 자동으로 사용자 앱 로드
+  if (b.dataset.tab === 'apps' && !$('#app-rows').children.length) loadApps('user');
+});
+
+// ---- 기기
+let connected = false;
+async function loadDevice() {
+  const d = await api('/api/device');
+  connected = d.connected;
+  if (!d.connected) {
+    $('#devbox').innerHTML = d.unauthorized
+      ? '⚠️ <b>폰 화면에서 "USB 디버깅 허용"을 눌러주세요</b>'
+      : '연결된 기기 없음 — USB 연결 후 디버깅을 켜주세요';
+    $('#dash-df').textContent = '-';
+    return;
+  }
+  $('#devbox').innerHTML =
+    `<b>${d.brand} ${d.model}</b> · Android ${d.android} (API ${d.sdk}) · ${d.serial}`;
+  $('#dash-df').textContent = d.df.join('\n') || '(df 출력 없음)';
+  if (!$('#file-rows').children.length) loadFiles('/sdcard');
+}
+loadDevice();
+setInterval(() => { if (!connected) loadDevice(); }, 5000);
+
+// ---- 용량 분석
+async function loadStorage() {
+  $('#du-status').textContent = '분석 중… (수 분 걸릴 수 있음)';
+  const d = await api('/api/storage?path=' + encodeURIComponent($('#du-path').value));
+  $('#du-status').textContent = d.rows.length ? '' : '결과 없음';
+  const max = d.rows[0]?.kb || 1;
+  $('#du-table tbody').innerHTML = d.rows.map(r => `
+    <tr><td><span class="dirlink" onclick="gotoDir('${r.path}')">${r.path}</span></td>
+    <td class="num">${fmtSize(r.kb*1024)}</td>
+    <td width="40%"><div class="bar"><i style="width:${(r.kb/max*100).toFixed(1)}%"></i></div></td>
+    </tr>`).join('');
+}
+function gotoDir(p) {
+  document.querySelector('nav button[data-tab=files]').click();
+  loadFiles(p);
+}
+
+// ---- 파일 탐색
+let curPath = '/sdcard';
+async function loadFiles(path) {
+  const d = await api('/api/files?path=' + encodeURIComponent(path));
+  if (d.error) { alert('열 수 없음: ' + d.error); return; }
+  curPath = d.path;
+  $('#sel-all').checked = false;
+  const parts = curPath.split('/').filter(Boolean);
+  $('#crumb').innerHTML = '<a onclick="loadFiles(\'/\')">/</a> ' + parts.map((p,i) =>
+    `<a onclick="loadFiles('${'/'+parts.slice(0,i+1).join('/')}')">${p}</a>`).join(' / ');
+  $('#file-rows').innerHTML = d.entries.map(e => {
+    const full = (curPath === '/' ? '' : curPath) + '/' + e.name;
+    const name = e.dir
+      ? `📁 <span class="dirlink" onclick="loadFiles('${full.replace(/'/g,"\\'")}')">${e.name}</span>`
+      : (e.link ? `🔗 <span class="dim">${e.name} → ${e.target||''}</span>` : e.name);
+    return `<tr><td><input type="checkbox" class="fsel" value="${full.replace(/"/g,'&quot;')}"></td>
+      <td>${name}</td><td class="num">${e.dir?'':fmtSize(e.size)}</td>
+      <td class="num dim">${e.mtime}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="dim">비어 있음</td></tr>';
+}
+function toggleAll(cb) {
+  document.querySelectorAll('.fsel').forEach(x => x.checked = cb.checked);
+}
+const selectedFiles = () =>
+  [...document.querySelectorAll('.fsel:checked')].map(x => x.value);
+async function deleteSelected() {
+  const paths = selectedFiles();
+  if (!paths.length) return alert('선택된 항목이 없습니다');
+  if (!confirm(`폰에서 ${paths.length}개 항목을 삭제합니다. 되돌릴 수 없습니다!\n\n` +
+    paths.slice(0,10).join('\n') + (paths.length>10?'\n…':''))) return;
+  const fails = [];
+  for (let i = 0; i < paths.length; i++) {
+    $('#crumb').innerHTML = `<span class="warn">삭제 중 ${i+1}/${paths.length}: ${paths[i]}</span>`;
+    const d = await post('/api/files/delete', {paths: [paths[i]]});
+    if (!d.results[0].ok) fails.push(d.results[0].path + ': ' + d.results[0].msg);
+  }
+  if (fails.length) alert('실패:\n' + fails.join('\n'));
+  loadFiles(curPath);
+}
+async function pullSelected() {
+  const paths = selectedFiles();
+  if (!paths.length) return alert('선택된 항목이 없습니다');
+  const d = await post('/api/files/pull', {paths});
+  alert('복사 시작 — 진행 상황은 "사진/동영상 백업" 탭 로그에서 확인하세요');
+  watchJob(d.job, '#media-log');
+}
+
+// ---- 미디어 백업
+const MEDIA_DIRS = ['/sdcard/DCIM','/sdcard/Pictures','/sdcard/Movies',
+                    '/sdcard/Download','/sdcard/WhatsApp','/sdcard/KakaoTalk'];
+$('#media-dirs').innerHTML = MEDIA_DIRS.map(d =>
+  `<label class="chk"><input type="checkbox" class="mdir" value="${d}"
+   ${d.includes('DCIM')||d.includes('Pictures')?'checked':''}> ${d}</label>`).join('');
+async function startMediaBackup() {
+  const dirs = [...document.querySelectorAll('.mdir:checked')].map(x => x.value);
+  if (!dirs.length) return alert('폴더를 선택하세요');
+  const del = $('#opt-delete').checked;
+  if (del && !confirm('백업 성공한 폴더를 폰에서 삭제합니다. 계속할까요?')) return;
+  const d = await post('/api/backup/media',
+    {dirs, organize: $('#opt-organize').checked, delete_after: del});
+  watchJob(d.job, '#media-log');
+}
+
+// ---- 앱
+let appType = 'user';
+async function loadApps(type) {
+  appType = type;
+  $('#app-rows').innerHTML =
+    '<tr><td colspan="5" class="dim">앱 목록과 크기를 조회하는 중… (앱이 많으면 10~20초 걸립니다)</td></tr>';
+  $('#apps-status').textContent = '불러오는 중…';
+  const d = await api('/api/apps?type=' + type);
+  if (d.error) { $('#apps-status').textContent = '오류: ' + d.error; return; }
+  $('#apps-status').textContent = `${d.apps.length}개 (앱+데이터+캐시 합계 큰 순)` +
+    (type==='system' ? ' — 시스템 앱 삭제는 기기를 망가뜨릴 수 있습니다!' : '');
+  $('#app-rows').innerHTML = d.apps.map(a => `
+    <tr data-pkg="${a.package}">
+    <td><input type="checkbox" class="asel" value="${a.package}"></td>
+    <td><div class="appcell">
+      <span class="appicon-wrap"><span class="appletter">${a.package.replace(/^(com|net|org|kr|co|io|app)\./,'')[0].toUpperCase()}</span></span>
+      <div><div class="appname">${a.package}</div><div class="appdesc dim"></div></div>
+    </div></td>
+    <td class="num">${fmtSize(a.size)}</td>
+    <td class="num">${fmtSize(a.data)}</td>
+    <td class="num">${fmtSize(a.cache)}</td>
+    </tr>`).join('');
+  // 화면에 보이는 행만 Play 스토어 이름/설명/아이콘 지연 로드
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (!en.isIntersecting) return;
+      io.unobserve(en.target);
+      fillMeta(en.target);
+    });
+  }, {rootMargin: '200px'});
+  document.querySelectorAll('#app-rows tr[data-pkg]').forEach(tr => io.observe(tr));
+}
+async function fillMeta(tr) {
+  const pkg = tr.dataset.pkg;
+  const m = await api('/api/app-meta?package=' + encodeURIComponent(pkg));
+  if (m.missing) {
+    tr.querySelector('.appdesc').textContent = '(Play 스토어에 없음 — 사전설치/사이드로드 앱일 수 있음)';
+    return;
+  }
+  tr.querySelector('.appname').innerHTML =
+    `<b>${m.name}</b> <span class="dim" style="font-size:11px">${pkg}</span>`;
+  tr.querySelector('.appdesc').textContent = m.desc || '';
+  if (m.icon) tr.querySelector('.appicon-wrap').innerHTML =
+    `<img class="appicon" src="/api/app-icon?package=${encodeURIComponent(pkg)}" alt="">`;
+}
+function toggleAllApps(cb) {
+  document.querySelectorAll('.asel').forEach(x => x.checked = cb.checked);
+}
+async function uninstallSelected() {
+  const pkgs = [...document.querySelectorAll('.asel:checked')].map(x => x.value);
+  if (!pkgs.length) return alert('선택된 앱이 없습니다');
+  if (!confirm(`${pkgs.length}개 앱을 삭제합니다:\n\n` + pkgs.join('\n'))) return;
+  const st = $('#apps-status');
+  const fails = [];
+  // 한 개씩 삭제하며 진행 상황 표시 (앱당 1~5초)
+  for (let i = 0; i < pkgs.length; i++) {
+    st.textContent = `삭제 중 ${i+1}/${pkgs.length}: ${pkgs[i]}`;
+    const d = await post('/api/apps/uninstall', {packages: [pkgs[i]]});
+    const r = d.results[0];
+    const tr = document.querySelector(`tr[data-pkg="${pkgs[i]}"]`);
+    if (r.ok) { if (tr) { tr.style.opacity = .35; tr.querySelector('.appdesc').textContent = '✓ 삭제됨'; } }
+    else fails.push(r.package + ': ' + r.msg);
+  }
+  st.textContent = `완료 — ${pkgs.length - fails.length}개 삭제` +
+    (fails.length ? `, ${fails.length}개 실패` : '');
+  if (fails.length) alert('실패:\n' + fails.join('\n'));
+}
+
+// ---- 전체 백업
+async function startFullBackup() {
+  if (!confirm('/sdcard 전체를 PC로 복사합니다. 용량에 따라 오래 걸립니다. 시작할까요?')) return;
+  const d = await post('/api/backup/full', {include_ab: $('#opt-ab').checked});
+  watchJob(d.job, '#full-log');
+}
+
+// ---- 작업 로그 폴링
+function watchJob(jobId, logSel) {
+  const el = $(logSel);
+  const timer = setInterval(async () => {
+    const j = await api('/api/jobs/' + jobId);
+    el.textContent = (j.log||[]).join('\n') || '시작 중…';
+    el.scrollTop = el.scrollHeight;
+    if (j.status !== 'running') {
+      clearInterval(timer);
+      el.textContent += '\n\n★ 작업 종료 (' + j.status + ')';
+    }
+  }, 1000);
+}
+</script>
+</body>
+</html>
